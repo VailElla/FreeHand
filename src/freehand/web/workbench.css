@@ -84,7 +84,7 @@
 .draft-storage-status { display: block; color: #b42318; background: #fff1ed; border: 1px solid #f0c4b8;
   padding: 8px 12px; border-radius: 8px; font-size: 12px; margin-bottom: 8px; text-align: left; }
 .draft-storage-status[hidden] { display: none; }
-:root { --user-font-size: 14px; }
+:root { --user-font-size: 1rem; }
 #input, #log .say, #log .user { font-size: var(--user-font-size); }
 :root[data-font="mono"] #input, :root[data-font="mono"] #log .say { font-family: ui-monospace, monospace; }
 :root[data-font="serif"] #input, :root[data-font="serif"] #log .say { font-family: Georgia, "Songti SC", serif; }

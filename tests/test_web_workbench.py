@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from freehand import server, session
+from freehand import server, session, workbench_state
 from test_server import Client
 import test_web_e2e as e2e
 import test_workbench as wb
@@ -99,6 +99,45 @@ def test_terminal_does_not_send_model_messages_and_appearance_survives_reload(cl
     chrome_page.eval("freehandStorage.flush()")
     chrome_page.navigate(server.address(client.httpd, client.hub))
     chrome_page.wait_for("document.documentElement.lang === 'zh-CN'")
+    assert client.hub.controller(sid).agent.meta["model_calls"] == 0
+    assert not chrome_page.exceptions
+
+
+def test_appearance_font_size_follows_browser_and_keeps_touch_composer_readable(client, chrome_page):
+    # Older releases saved 14 even when only another appearance setting was changed.
+    workbench_state.patch({"freehand.appearance": json.dumps({"size": 14, "font": "system", "language": "en"})})
+    sid = create(client)
+    start(chrome_page, client, sid)
+    chrome_page.call("Emulation.setTouchEmulationEnabled", {"enabled": True})
+    chrome_page.wait_for("matchMedia('(pointer: coarse)').matches")
+    chrome_page.eval("void freehandWorkbench.open('appearance')")
+    selector = "document.querySelector('dialog.settings select[aria-label=\"Font size\"]')"
+    chrome_page.wait_for(f"Boolean({selector})")
+    assert chrome_page.eval(f"{selector}.value") == "browser"
+    chrome_page.eval("document.documentElement.style.fontSize = '20px'; "
+                     "const reply = document.createElement('div'); reply.className = 'say'; log.append(reply)")
+    sizes = "[getComputedStyle(log.querySelector('.say')).fontSize, getComputedStyle(input).fontSize]"
+    assert chrome_page.eval(sizes) == ["20px", "20px"]
+
+    def choose(value):
+        chrome_page.eval(f"(() => {{ const s = {selector}; s.value = {json.dumps(value)}; "
+                         "s.dispatchEvent(new Event('change')); })()")
+
+    choose("12")
+    assert chrome_page.eval(sizes) == ["12px", "16px"]
+    chrome_page.eval("$('composer').classList.add('shell')")
+    assert chrome_page.eval(sizes) == ["12px", "16px"]
+    choose("22")
+    assert chrome_page.eval(sizes) == ["22px", "22px"]
+    choose("14")
+    assert chrome_page.eval(sizes) == ["14px", "16px"]
+    assert chrome_page.eval("freehandStorage.flush()")
+    start(chrome_page, client, sid)
+    assert chrome_page.eval("document.documentElement.style.getPropertyValue('--user-font-size')") == "14px"
+    chrome_page.eval("void freehandWorkbench.open('appearance')")
+    chrome_page.wait_for(f"Boolean({selector})")
+    choose("browser")
+    assert chrome_page.eval("document.documentElement.style.getPropertyValue('--user-font-size')") == "1rem"
     assert client.hub.controller(sid).agent.meta["model_calls"] == 0
     assert not chrome_page.exceptions
 

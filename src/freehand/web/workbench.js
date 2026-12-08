@@ -6,7 +6,13 @@
     ["usage", "Usage", "用量"], ["trash", "Trash", "废纸篓"],
     ["skills", "Skills", "技能管理"], ["appearance", "Appearance", "外观"],
     ["health", "About", "关于"], ["compaction", "Context", "上下文"], ["shortcuts", "Shortcuts", "快捷键"]];
-  const prefs = recall("freehand.appearance", { language: "en", font: "system", size: 14, density: "comfortable" });
+  const prefs = recall("freehand.appearance", { language: "en", font: "system", density: "comfortable" });
+  const chosenFontSize = () => {
+    const px = Number(prefs.size);
+    // The old UI stored 14 even when only language or density changed. Treat that legacy default as automatic.
+    if (!Number.isFinite(px) || px < 12 || (px === 14 && prefs.sizeExplicit !== true)) return null;
+    return Math.min(px, 22);
+  };
   // The active language may change after the startup preferences were loaded.
   const tr = (en, zh) => document.documentElement.lang === "zh-CN" ? zh || en : en;
   const label = (key) => { const s = sections.find((s) => s[0] === key); return tr(s[1], s[2]); };
@@ -2529,9 +2535,16 @@
       const font = select([["system", tr("System", "系统")], ["serif", tr("Serif", "衬线")],
         ["mono", tr("Monospace", "等宽")]], prefs.font, (v) => change("font", v));
       // a size to pick from a list, as in the system's own settings, not a number to type and check
-      const px = Math.min(22, Math.max(12, Number(prefs.size) || 14));
-      const sizes = [...new Set([12, 13, 14, 15, 16, 17, 18, 20, 22, px])].sort((a, b) => a - b);
-      const fontSize = select(sizes.map((n) => [String(n), `${n} px`]), String(px), (v) => change("size", Number(v)));
+      const px = chosenFontSize();
+      const sizes = [12, 13, 14, 15, 16, 17, 18, 20, 22];
+      if (px !== null && !sizes.includes(px)) sizes.push(px);
+      sizes.sort((a, b) => a - b);
+      const fontSize = select([["browser", tr("Follow browser (default)", "跟随浏览器（默认）")],
+        ...sizes.map((n) => [String(n), `${n} px`])], px === null ? "browser" : String(px), (v) => {
+        if (v === "browser") delete prefs.sizeExplicit;
+        else prefs.sizeExplicit = true;
+        change("size", v === "browser" ? null : Number(v));
+      });
       const language = select([["en", "English"], ["zh", "简体中文"]], prefs.language, (v) => change("language", v));
       font.setAttribute("aria-label", "Font"); fontSize.setAttribute("aria-label", "Font size");
       language.setAttribute("aria-label", "Language");
@@ -2549,7 +2562,8 @@
             (v) => { change("density", v); open("appearance"); })),
         el("h3", "", tr("Text", "文字")),
         card(tr("Font", "字体"), tr("Of conversations and the message box", "用于对话与输入框"), font),
-        card(tr("Font size", "字号"), "", fontSize),
+        card(tr("Font size", "字号"), tr("For conversations and the message box", "用于对话与输入框"),
+          fontSize),
         el("h3", "", tr("Language", "语言")),
         card(tr("Language", "语言"), tr("Of Freehand's own words; the model answers in yours", "界面语言；模型会用你的语言回答"),
           language));
@@ -2669,7 +2683,8 @@
     document.documentElement.lang = prefs.language === "zh" ? "zh-CN" : "en";
     document.documentElement.dataset.density = prefs.density;
     document.documentElement.dataset.font = prefs.font;
-    document.documentElement.style.setProperty("--user-font-size", `${prefs.size || 14}px`);
+    const px = chosenFontSize();
+    document.documentElement.style.setProperty("--user-font-size", px === null ? "1rem" : `${px}px`);
     const translations = { "#new span": ["New conversation", "新建会话"], "#settings span": ["Settings", "设置"],
       "#conversations-heading": ["Conversations", "会话"], "#projects-heading": ["Projects", "项目"] };
     for (const [selector, labels] of Object.entries(translations)) {
